@@ -14,20 +14,14 @@ dotenv.config({
 
 // Migration commands read MIGRATION_URL only. There is no fallback to
 // DATABASE_URL, TEST_DATABASE_URL, DIRECT_URL or SUPABASE_URL.
+// The datasource is optional so build-time commands such as `prisma generate`
+// work without database credentials. Migration commands will fail when it is missing.
 const migrationUrl = process.env.MIGRATION_URL;
-
-if (!migrationUrl) {
-  throw new Error(
-    '[prisma] MIGRATION_URL is not set. Migration commands require MIGRATION_URL and never use another database variable.',
-  );
-}
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
   },
-  datasource: {
-    url: migrationUrl,
-  },
+  ...(migrationUrl ? { datasource: { url: migrationUrl } } : {}),
 });
