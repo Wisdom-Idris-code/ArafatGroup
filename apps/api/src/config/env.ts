@@ -18,7 +18,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     HOST: z.string().min(1).default('127.0.0.1'),
-    // Named API_PORT to avoid a collision with a generic PORT variable in the shell.
+    // Railway injects PORT in production. API_PORT remains the development port.
+    PORT: z.coerce.number().int().positive().optional(),
     API_PORT: z.coerce.number().int().positive().default(4000),
     WEB_ORIGIN: z.string().url().default('http://127.0.0.1:5173'),
 

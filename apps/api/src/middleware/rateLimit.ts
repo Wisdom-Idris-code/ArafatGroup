@@ -1,4 +1,4 @@
-import rateLimit, { type Options } from 'express-rate-limit';
+import { rateLimit, type Options } from 'express-rate-limit';
 import type { RequestHandler } from 'express';
 
 export type RateLimitPolicy = {
