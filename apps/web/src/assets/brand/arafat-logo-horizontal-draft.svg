@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 72" role="img" aria-labelledby="title desc">
+  <title id="title">ARAFAT GROUP — horizontal logo draft</title>
+  <desc id="desc">Architectural A symbol with ARAFAT in Cormorant Garamond and GROUP in Inter. Draft for review.</desc>
+  <!-- DRAFT: live text. Final assets will use outlined paths after approval. -->
+  <g transform="translate(8 4)">
+    <path fill="#24211E" d="M26 8H38L60 56H49L32 13L15 56H3L26 8Z" />
+    <rect x="14" y="33" width="44" height="4" fill="#7E5F35" />
+  </g>
+  <text x="82" y="45" fill="#24211E" font-family="'Cormorant Garamond', Georgia, serif" font-size="34" font-weight="600" letter-spacing="2.7">ARAFAT</text>
+  <text x="250" y="45" fill="#24211E" font-family="'Inter', system-ui, sans-serif" font-size="12" font-weight="500" letter-spacing="3.4">GROUP</text>
+</svg>

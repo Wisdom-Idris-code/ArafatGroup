@@ -1,0 +1,317 @@
+// Prisma schema for ARAFAT GROUP.
+//
+// Phase 5 Step 4: approved product catalogue data model (architecture revision 3).
+// The datasource URL is configured in apps/api/prisma7.config.ts.
+// Cross-table and database-specific rules that Prisma cannot declare are added
+// in the initial migration (see prisma/migrations).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ProductType {
+  SIMPLE
+  VARIANT
+}
+
+enum AvailabilityMode {
+  AUTO
+  PREORDER
+  DISCONTINUED
+}
+
+enum AttributeType {
+  SELECT
+  SPECIFICATION
+}
+
+enum InventoryBucket {
+  ON_HAND
+  RESERVED
+}
+
+enum InventoryReason {
+  OPENING_STOCK
+  RESTOCK
+  SALE
+  ADJUSTMENT
+  CORRECTION
+  RESERVATION
+  RELEASE
+}
+
+enum SkuOwnerType {
+  PRODUCT
+  VARIANT
+}
+
+// One row per SKU ever allocated across products and variants.
+// Rows are only inserted. A trigger in the initial migration rejects UPDATE,
+// DELETE and TRUNCATE so SKU reservations stay permanent. Composite foreign keys
+// from Product and ProductVariant are added in SQL in the initial migration.
+model SkuRegistry {
+  sku       String       @id
+  ownerType SkuOwnerType
+  createdAt DateTime     @default(now())
+
+  @@unique([sku, ownerType])
+}
+
+model Category {
+  id                   String              @id @default(cuid())
+  name                 String
+  slug                 String              @unique
+  description          String?
+  parentId             String?
+  parent               Category?           @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children             Category[]          @relation("CategoryTree")
+  sortOrder            Int                 @default(0)
+  isActive             Boolean             @default(true)
+  imagePublicId        String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  deletedAt            DateTime?
+  products             Product[]
+  attributeAssignments CategoryAttribute[]
+
+  @@index([parentId])
+  @@index([isActive, sortOrder])
+}
+
+// Assigns a global attribute to a category. isVariantDefining marks a SELECT
+// attribute that generates variant options for products in this category or
+// its descendants. Only explicitly designated attributes generate variants.
+model CategoryAttribute {
+  categoryId        String
+  attributeId       String
+  isRequired        Boolean   @default(false)
+  isVariantDefining Boolean   @default(false)
+  sortOrder         Int       @default(0)
+  category          Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  attribute         Attribute @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+
+  @@id([categoryId, attributeId])
+  @@index([attributeId])
+  @@index([categoryId, isVariantDefining])
+}
+
+model Collection {
+  id            String              @id @default(cuid())
+  name          String
+  slug          String              @unique
+  description   String?
+  sortOrder     Int                 @default(0)
+  isActive      Boolean             @default(true)
+  imagePublicId String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deletedAt     DateTime?
+  products      ProductCollection[]
+
+  @@index([isActive, sortOrder])
+}
+
+model ProductCollection {
+  productId    String
+  collectionId String
+  sortOrder    Int        @default(0)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+
+  @@id([productId, collectionId])
+  @@index([collectionId, sortOrder])
+}
+
+model Product {
+  id                String              @id @default(cuid())
+  name              String
+  slug              String              @unique
+  shortDescription  String?
+  description       String?
+  type              ProductType         @default(SIMPLE)
+  sku               String?             @unique
+  skuOwnerType      SkuOwnerType?
+  priceCents        Int?
+  salePriceCents    Int?
+  inventoryQuantity Int?
+  reservedQuantity  Int?
+  lowStockThreshold Int?
+  availabilityMode  AvailabilityMode    @default(AUTO)
+  status            ProductStatus       @default(DRAFT)
+  isFeatured        Boolean             @default(false)
+  publishedAt       DateTime?
+  // Structured dimensions in millimetres and weight in grams.
+  widthMm           Int?
+  heightMm          Int?
+  depthMm           Int?
+  weightGrams       Int?
+  categoryId        String
+  category          Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  deletedAt         DateTime?
+  images            ProductImage[]
+  variants          ProductVariant[]
+  attributes        ProductAttribute[]
+  collections       ProductCollection[]
+  movements         InventoryMovement[]
+
+  @@unique([id, type])
+  @@index([categoryId, status])
+  @@index([type, status])
+  @@index([status, isFeatured])
+  @@index([deletedAt])
+}
+
+model ProductVariant {
+  id                String               @id @default(cuid())
+  productId         String
+  product           Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productType       ProductType          @default(VARIANT)
+  sku               String               @unique
+  skuOwnerType      SkuOwnerType         @default(VARIANT)
+  name              String?
+  priceCents        Int
+  salePriceCents    Int?
+  inventoryQuantity Int                  @default(0)
+  reservedQuantity  Int                  @default(0)
+  lowStockThreshold Int                  @default(0)
+  availabilityMode  AvailabilityMode     @default(AUTO)
+  optionSignature   String
+  isActive          Boolean              @default(true)
+  sortOrder         Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  deletedAt         DateTime?
+  images            ProductImage[]
+  optionValues      VariantOptionValue[]
+  movements         InventoryMovement[]
+
+  @@unique([id, productId])
+  @@unique([id, productType])
+  @@index([productId, isActive, deletedAt])
+  @@index([productId, optionSignature])
+}
+
+model ProductImage {
+  id                 String          @id @default(cuid())
+  productId          String
+  product            Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId          String?
+  variant            ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  cloudinaryPublicId String
+  alt                String?
+  width              Int?
+  height             Int?
+  format             String?
+  sortOrder          Int             @default(0)
+  isPrimary          Boolean         @default(false)
+  createdAt          DateTime        @default(now())
+
+  @@index([productId, variantId, sortOrder])
+  @@index([variantId])
+}
+
+model Attribute {
+  id                  String               @id @default(cuid())
+  name                String
+  slug                String               @unique
+  type                AttributeType
+  unit                String?
+  sortOrder           Int                  @default(0)
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  values              AttributeValue[]
+  productAttributes   ProductAttribute[]
+  variantOptionValues VariantOptionValue[]
+  categoryAssignments CategoryAttribute[]
+
+  @@unique([id, type])
+  @@index([type, isActive])
+}
+
+model AttributeValue {
+  id                  String               @id @default(cuid())
+  attributeId         String
+  attribute           Attribute            @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  value               String
+  slug                String
+  sortOrder           Int                  @default(0)
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  variantOptionValues VariantOptionValue[]
+
+  @@unique([id, attributeId])
+  @@unique([attributeId, slug])
+  @@index([attributeId, sortOrder])
+}
+
+// Verified specification. SELECT attributes may also be used as specifications,
+// so attributeType is copied from Attribute.type and kept consistent by the
+// composite foreign key.
+model ProductAttribute {
+  id            String        @id @default(cuid())
+  productId     String
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  attributeId   String
+  attributeType AttributeType
+  attribute     Attribute     @relation(fields: [attributeId, attributeType], references: [id, type], onDelete: Restrict)
+  value         String
+  createdAt     DateTime      @default(now())
+
+  @@unique([productId, attributeId])
+  @@index([attributeId, attributeType])
+}
+
+model VariantOptionValue {
+  id               String         @id @default(cuid())
+  variantId        String
+  variant          ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  attributeId      String
+  attributeType    AttributeType  @default(SELECT)
+  attribute        Attribute      @relation(fields: [attributeId, attributeType], references: [id, type], onDelete: Restrict)
+  attributeValueId String
+  attributeValue   AttributeValue @relation(fields: [attributeValueId, attributeId], references: [id, attributeId], onDelete: Restrict)
+
+  @@unique([variantId, attributeId])
+  @@index([attributeId, attributeValueId])
+}
+
+// Append-only stock ledger. Exactly one target per row. Product movements target
+// SIMPLE products only. Variant movements target variants of VARIANT products
+// only. Rows are immutable; database constraints and a trigger enforce this in
+// the initial migration.
+model InventoryMovement {
+  id                 String              @id @default(cuid())
+  productId          String?
+  product            Product?            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId          String?
+  variant            ProductVariant?     @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  targetType         ProductType
+  bucket             InventoryBucket     @default(ON_HAND)
+  delta              Int
+  reason             InventoryReason
+  correctsMovementId String?
+  corrects           InventoryMovement?  @relation("MovementCorrection", fields: [correctsMovementId], references: [id], onDelete: Restrict)
+  corrections        InventoryMovement[] @relation("MovementCorrection")
+  note               String?
+  createdAt          DateTime            @default(now())
+  createdBy          String?
+
+  @@index([productId, createdAt])
+  @@index([variantId, createdAt])
+  @@index([correctsMovementId])
+  @@index([createdAt])
+}

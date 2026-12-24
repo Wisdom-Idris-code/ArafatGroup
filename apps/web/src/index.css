@@ -1,3 +1,255 @@
 @import 'tailwindcss';
+@import './styles/theme.css';
 
-/* Brand design tokens are defined in Phase 3. */
+:root {
+  --glass-bg: rgba(253, 251, 247, 0.62);
+  --glass-bg-strong: rgba(253, 251, 247, 0.78);
+  --glass-bg-dark: rgba(36, 33, 30, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-blur: 20px;
+  --scrim: rgba(36, 33, 30, 0.36);
+  --gutter: 20px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --gutter: 48px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --glass-blur: 14px;
+    --glass-bg: rgba(253, 251, 247, 0.74);
+    --glass-bg-strong: rgba(253, 251, 247, 0.88);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-ivory);
+    color: var(--color-charcoal);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    color: var(--color-charcoal);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: var(--color-sand);
+    color: var(--color-charcoal);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-bronze-ink);
+    outline-offset: 2px;
+  }
+
+  .on-dark :focus-visible {
+    outline-color: var(--color-bronze);
+  }
+
+  button,
+  a,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  /* Warm frosted glass. Do not apply this class to large content panels. */
+  .glass {
+    background-color: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-glass);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+  }
+
+  .glass-strong {
+    background-color: var(--glass-bg-strong);
+  }
+
+  .glass-dark {
+    background-color: var(--glass-bg-dark);
+    border-color: var(--color-line-dark);
+    color: var(--color-ivory);
+  }
+
+  /* Fallback if backdrop-filter is not supported. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+      background-color: rgba(253, 251, 247, 0.96);
+    }
+
+    .glass-dark {
+      background-color: rgba(36, 33, 30, 0.94);
+    }
+  }
+
+  .container-page,
+  .container-wide,
+  .container-narrow {
+    width: 100%;
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+
+  .container-page {
+    max-width: 1280px;
+  }
+
+  .container-wide {
+    max-width: 1536px;
+  }
+
+  .container-narrow {
+    max-width: 720px;
+  }
+
+  .section-space {
+    padding-block: 64px;
+  }
+
+  @media (min-width: 768px) {
+    .section-space {
+      padding-block: 96px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .section-space {
+      padding-block: 128px;
+    }
+  }
+
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  /* Editorial display type. Built for the MOVÉ-inspired layout and for animated type later. */
+  .type-display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2.75rem, 7vw, 5.75rem);
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  .type-display em {
+    font-style: italic;
+    font-weight: 400;
+  }
+
+  .type-lead {
+    font-family: var(--font-sans);
+    font-size: 1.125rem;
+    line-height: 1.65;
+  }
+
+  /* Scroll reveal. Motion is disabled by the reduced-motion rule below. */
+  .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity var(--duration-slow) var(--ease-standard),
+      transform var(--duration-slow) var(--ease-standard);
+  }
+
+  .reveal[data-visible='true'] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-sand) 0%,
+      color-mix(in srgb, var(--color-sand) 60%, var(--color-warm-white)) 50%,
+      var(--color-sand) 100%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Accessibility: reduced motion. Content appears at once. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .skeleton {
+    animation: none !important;
+  }
+}
+
+/* Accessibility: stronger borders and solid glass for more contrast. */
+@media (prefers-contrast: more) {
+  :root {
+    --glass-bg: rgba(253, 251, 247, 0.96);
+    --glass-bg-strong: rgba(253, 251, 247, 0.98);
+    --glass-border: rgba(36, 33, 30, 0.5);
+  }
+
+  .glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

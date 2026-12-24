@@ -1,0 +1,85 @@
+/* ARAFAT GROUP — Quiet Gallery design tokens (Tailwind CSS 4) */
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/cormorant-garamond-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('../assets/fonts/cormorant-garamond-latin-wght-italic.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@theme static {
+  /* Brand colours */
+  --color-ivory: #f7f2ea;
+  --color-warm-white: #fdfbf7;
+  --color-sand: #eadfcf;
+  --color-taupe: #a89a8b;
+  --color-walnut: #5b4130;
+  --color-charcoal: #24211e;
+  --color-bronze: #b08d57;
+  --color-bronze-ink: #7e5f35;
+  --color-muted: #6e6257;
+
+  /* Semantic colours */
+  --color-success: #5e6b4f;
+  --color-warning: #805c2a;
+  --color-danger: #9c4a3a;
+  --color-info: #5a6b73;
+
+  /* Lines */
+  --color-line: rgba(91, 65, 48, 0.14);
+  --color-line-strong: rgba(91, 65, 48, 0.28);
+  --color-line-dark: rgba(247, 242, 234, 0.18);
+
+  /* Typography */
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Radius */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Shadows (warm, low opacity) */
+  --shadow-sm: 0 1px 2px rgba(60, 45, 32, 0.06);
+  --shadow-md: 0 8px 24px -12px rgba(60, 45, 32, 0.18);
+  --shadow-lg: 0 24px 64px -24px rgba(60, 45, 32, 0.28);
+  --shadow-glass: 0 12px 40px -12px rgba(60, 45, 32, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-nav: 0 8px 32px -16px rgba(60, 45, 32, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+
+  /* Layered depth. The future 3D canvas sits at base; glass interface floats above content. */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-header: 40;
+  --z-overlay: 50;
+  --z-modal: 60;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-gentle: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-cinematic: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 600ms;
+  --duration-cinematic: 1000ms;
+}

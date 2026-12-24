@@ -10,6 +10,9 @@ node_modules/
 # Build outputs
 dist/
 build/
+
+# Generated Prisma client
+apps/api/generated/
 .next/
 out/
 
@@ -37,3 +40,11 @@ coverage/
 # Temporary files
 *.tmp
 *.temp
+
+# Local reports (Cloudinary inventory and previews)
+.local/
+
+# Agent instructions and development documentation
+Project_Brain.md
+docs/
+.freebuff/
