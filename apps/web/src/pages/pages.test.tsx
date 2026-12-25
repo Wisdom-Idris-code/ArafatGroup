@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import ProductsPage from './ProductsPage';
 import ProductDetailPage from './ProductDetailPage';
 import AdminLoginPage from './AdminLoginPage';
@@ -75,22 +75,28 @@ describe('storefront and admin pages', () => {
     expect(screen.getByText(/SKU SKU-2/)).toBeInTheDocument();
   });
 
-  it('logs in and stores an admin token', async () => {
+  it('logs in with a cookie session and navigates to the admin dashboard', async () => {
     (fetch as any).mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ accessToken: 'test-token', tokenType: 'Bearer', expiresIn: 1000 }),
+      json: async () => ({ admin: { email: 'admin@example.com' }, csrfToken: 'csrf-token' }),
     });
     render(<MemoryRouter initialEntries={['/admin/login']}><Routes><Route path="/admin/login" element={<AdminLoginPage />} /><Route path="/admin" element={<div>Dashboard</div>} /></Routes></MemoryRouter>);
     fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'admin@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(localStorage.getItem('arafat_admin_token')).toBe('test-token'));
     expect(await screen.findByText('Dashboard')).toBeInTheDocument();
+    expect(localStorage.getItem('arafat_admin_token')).toBeNull();
   });
 
-  it('redirects protected admin routes without a token', async () => {
+  it('redirects protected admin routes when the API returns 401', async () => {
+    (fetch as any).mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: async () => ({ error: { code: 'UNAUTHORIZED', message: 'Admin session required.' } }),
+    });
     render(<MemoryRouter initialEntries={['/admin/products']}><Routes><Route path="/admin/products" element={<AdminProductsPage />} /><Route path="/admin/login" element={<div>Login page</div>} /></Routes></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText('Login page')).toBeInTheDocument());
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
   });
 });

@@ -8,7 +8,15 @@ import { ProductImageService } from '../services/productImageService.js';
 import { InventoryService } from '../services/inventoryService.js';
 import { AttributeService } from '../services/attributeService.js';
 import { PublicCatalogueService } from '../services/publicCatalogueService.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { AdminAuthService } from '../services/adminAuthService.js';
+import { CustomerAuthService } from '../services/customerAuthService.js';
+import { CartService } from '../services/cartService.js';
+import { OrderService } from '../services/orderService.js';
+import {
+  createOptionalCustomer,
+  createRequireAdmin,
+  createRequireCustomer,
+} from '../middleware/auth.js';
 import { createCategoryRouter as createPublicCategoryRouter } from './public/categoryRoutes.js';
 import { createCollectionRouter as createPublicCollectionRouter } from './public/collectionRoutes.js';
 import { createPublicProductRouter } from './public/productRoutes.js';
@@ -20,6 +28,10 @@ import { createInventoryRouter } from './admin/inventoryRoutes.js';
 import { createCategoryRouter as createAdminCategoryRouter } from './admin/categoryRoutes.js';
 import { createCollectionRouter as createAdminCollectionRouter } from './admin/collectionRoutes.js';
 import { createAttributeRouter } from './admin/attributeRoutes.js';
+import { createAdminOrderRouter } from './admin/orderRoutes.js';
+import { createCustomerAuthRouter } from './authRoutes.js';
+import { createCartRouter } from './cartRoutes.js';
+import { createOrderRouter } from './orderRoutes.js';
 
 export function createApiRouter(): Router {
   const prisma = getPrismaClient();
@@ -31,6 +43,14 @@ export function createApiRouter(): Router {
   const inventoryService = new InventoryService(prisma);
   const attributeService = new AttributeService(prisma);
   const publicCatalogueService = new PublicCatalogueService(prisma);
+  const adminAuthService = new AdminAuthService(prisma);
+  const customerAuthService = new CustomerAuthService(prisma);
+  const cartService = new CartService(prisma);
+  const orderService = new OrderService(prisma);
+
+  const requireAdmin = createRequireAdmin(adminAuthService);
+  const requireCustomer = createRequireCustomer(customerAuthService);
+  const optionalCustomer = createOptionalCustomer(customerAuthService);
 
   const router = Router();
 
@@ -39,13 +59,26 @@ export function createApiRouter(): Router {
   router.use('/collections', createPublicCollectionRouter(collectionService));
   router.use('/products', createPublicProductRouter(publicCatalogueService));
 
-  // Admin auth (unprotected login).
+  // Customer authentication (separate from admin).
+  router.use(
+    '/auth',
+    createCustomerAuthRouter({ customerAuthService, cartService, requireCustomer }),
+  );
+
+  // Persistent carts for guests and customers.
+  router.use('/cart', optionalCustomer, createCartRouter(cartService));
+
+  // Order creation for guests and customers.
+  router.use('/orders', optionalCustomer, createOrderRouter(orderService));
+
+  // Admin auth (unprotected login, me, logout).
   const adminRouter = Router();
-  adminRouter.use('/auth', createAuthRouter());
+  adminRouter.use('/auth', createAuthRouter(adminAuthService));
 
   // Protected admin routes.
   adminRouter.use(requireAdmin);
   adminRouter.use('/products', createProductRouter(productService));
+  adminRouter.use('/orders', createAdminOrderRouter(orderService));
   adminRouter.use('/', createVariantRouter(variantService));
   adminRouter.use('/', createImageRouter(imageService));
   adminRouter.use('/', createInventoryRouter(inventoryService));

@@ -5,9 +5,15 @@ import { resolveRuntimeDatabaseUrl } from '../config/database.js';
 
 export type PgAdapterFactory = (connectionString: string) => PrismaPg;
 
-/** Builds the pg adapter from the selected connection string. Opens no connection. */
-export function createPgAdapter(connectionString: string): PrismaPg {
-  return new PrismaPg({ connectionString });
+/** Builds the pg adapter from the selected connection string. Opens no connection.
+ * In test mode the pool is kept small so parallel test files cannot exhaust
+ * PostgreSQL's connection limit. */
+export function createPgAdapter(connectionString: string, maxConnections?: number): PrismaPg {
+  const config: { connectionString: string; max?: number } = { connectionString };
+  if (maxConnections && maxConnections > 0) {
+    config.max = maxConnections;
+  }
+  return new PrismaPg(config);
 }
 
 /**
@@ -39,7 +45,12 @@ export function getPrismaClient(): PrismaClient {
       TEST_DATABASE_URL: env.TEST_DATABASE_URL,
       MIGRATION_URL: env.MIGRATION_URL,
     });
-    client = createPrismaClient(connectionString);
+    // Keep the test pool small: many integration test files run in parallel
+    // and each creates its own client/pool. A 10-connection default pool per
+    // file can exceed PostgreSQL's max_connections under full-suite load.
+    const maxConnections = env.NODE_ENV === 'test' ? 2 : undefined;
+    const factory: PgAdapterFactory = (cs) => createPgAdapter(cs, maxConnections);
+    client = createPrismaClient(connectionString, factory);
   }
   return client;
 }

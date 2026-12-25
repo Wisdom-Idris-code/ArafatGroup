@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { createApiRouter } from './routes/index.js';
 import {
   adminProtectedRateLimiter,
@@ -27,6 +28,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
+  app.use(csrfProtection);
 
   app.get('/api/v1/health', (_req, res) => {
     res.json({ status: 'ok', service: 'arafat-group-api' });
@@ -36,6 +38,7 @@ export function createApp() {
   // limiter state. Security tests exercise the middleware directly.
   if (env.NODE_ENV !== 'test') {
     app.use('/api/v1/admin/auth/login', authLoginRateLimiter);
+    app.use('/api/v1/auth/login', authLoginRateLimiter);
     app.use('/api/v1/admin', adminProtectedRateLimiter);
     app.use('/api/v1/products', publicCatalogueRateLimiter);
     app.use('/api/v1/categories', publicCatalogueRateLimiter);

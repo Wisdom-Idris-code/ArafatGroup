@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiRequest } from '../lib/api';
-import { setAdminToken } from '../lib/auth';
+import { apiRequest, setCsrfToken } from '../lib/api';
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
@@ -15,11 +14,11 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError(null);
     try {
-      const result = await apiRequest<{ accessToken: string }>('/admin/auth/login', {
+      const result = await apiRequest<{ admin: { email: string }; csrfToken?: string }>('/admin/auth/login', {
         method: 'POST',
         body: { email, password },
       });
-      setAdminToken(result.accessToken);
+      if (result.csrfToken) setCsrfToken(result.csrfToken);
       navigate('/admin');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed.');

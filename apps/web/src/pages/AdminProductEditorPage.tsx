@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiRequest, ApiRequestError } from '../lib/api';
-import { clearAdminToken, getAdminToken } from '../lib/auth';
+import { getAdminToken, signOutAdmin } from '../lib/auth';
 import { cloudinaryUrl } from '../data/media';
 import type { AdminProduct, AdminProductVariant, AdminProductImage } from '../types/admin';
 
 function handleUnauthorized(error: unknown, navigate: (path: string) => void): boolean {
   if (error instanceof ApiRequestError && error.status === 401) {
-    clearAdminToken();
     navigate('/admin/login');
     return true;
   }
@@ -217,7 +216,7 @@ export default function AdminProductEditorPage() {
         <h1 className="type-display text-3xl">Edit product</h1>
         <div className="flex gap-2">
           <button type="button" onClick={() => navigate('/admin/products')} className="rounded border border-sand px-4 py-2">Products</button>
-          <button type="button" onClick={() => { clearAdminToken(); navigate('/admin/login'); }} className="rounded border border-sand px-4 py-2">Sign out</button>
+          <button type="button" onClick={() => { void signOutAdmin().finally(() => navigate('/admin/login')); }} className="rounded border border-sand px-4 py-2">Sign out</button>
         </div>
       </div>
       {message && <p className="mb-4 text-green-700">{message}</p>}

@@ -4,20 +4,16 @@ import { test } from 'node:test';
 import express from 'express';
 import { errorHandler, notFoundHandler } from './error.js';
 import { createRateLimiter, RATE_LIMIT_POLICIES } from './rateLimit.js';
-import crypto from 'node:crypto';
+import cookieParser from 'cookie-parser';
 
 process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/db';
-process.env.JWT_SECRET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-const { requireAdmin } = await import('./auth.js');
-
-function signToken(): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const body = Buffer.from(JSON.stringify({ sub: 'admin@example.com', role: 'admin', exp: now + 3600 })).toString('base64url');
-  const secret = process.env.JWT_SECRET as string;
-  const signature = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
-  return `${header}.${body}.${signature}`;
-}
+const { createRequireAdmin } = await import('./auth.js');
+const requireAdmin = createRequireAdmin({
+  verifySession: async (token: string) =>
+    token === 'valid-admin-session'
+      ? { email: 'admin@example.com', sessionId: 's1' }
+      : null,
+});
 
 async function withLimitedServer(
   policy: { windowMs: number; max: number; message: string },
@@ -27,6 +23,7 @@ async function withLimitedServer(
 ): Promise<void> {
   const app = express();
   app.use(express.json());
+  app.use(cookieParser());
   app.use(routePath, createRateLimiter(policy));
   handler(app);
   app.use(notFoundHandler);
@@ -79,19 +76,27 @@ test('rate limiter rejects requests after the configured limit with JSON 429', a
 
 test('rate limiter resets after its window', async () => {
   await withLimitedServer(
-    { windowMs: 50, max: 1, message: 'Too many requests.' },
+    { windowMs: 60_000, max: 1, message: 'Too many requests.' },
     '/limited',
     (app) => {
       app.get('/limited', (_req, res) => res.status(200).json({ ok: true }));
     },
     async (baseUrl) => {
-      const first = await fetch(baseUrl);
-      assert.equal(first.status, 200);
-      const blocked = await fetch(baseUrl);
-      assert.equal(blocked.status, 429);
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      const reset = await fetch(baseUrl);
-      assert.equal(reset.status, 200);
+      const realNow = Date.now;
+      try {
+        const first = await fetch(baseUrl);
+        assert.equal(first.status, 200);
+        const blocked = await fetch(baseUrl);
+        assert.equal(blocked.status, 429);
+        // Move the clock past the window instead of sleeping, so slow machines
+        // cannot split the first two requests across the window boundary.
+        const shiftMs = 120_000;
+        Date.now = () => realNow() + shiftMs;
+        const reset = await fetch(baseUrl);
+        assert.equal(reset.status, 200);
+      } finally {
+        Date.now = realNow;
+      }
     },
   );
 });
@@ -143,10 +148,10 @@ test('protected admin endpoint returns 401 without a token and 429 after the lim
       const unauthenticated = await fetch(baseUrl);
       assert.equal(unauthenticated.status, 401);
 
-      const token = signToken();
-      const first = await fetch(baseUrl, { headers: { Authorization: `Bearer ${token}` } });
+      const cookie = 'arafat_admin_session=valid-admin-session';
+      const first = await fetch(baseUrl, { headers: { Cookie: cookie } });
       assert.equal(first.status, 200);
-      const blocked = await fetch(baseUrl, { headers: { Authorization: `Bearer ${token}` } });
+      const blocked = await fetch(baseUrl, { headers: { Cookie: cookie } });
       assert.equal(blocked.status, 429);
     },
   );

@@ -63,3 +63,10 @@ export class UnauthorizedError extends AppError {
     super(401, 'UNAUTHORIZED', message);
   }
 }
+
+/** A required integration or server setting is missing. */
+export class ServiceUnavailableError extends AppError {
+  constructor(message = 'Service unavailable.') {
+    super(503, 'SERVICE_UNAVAILABLE', message);
+  }
+}

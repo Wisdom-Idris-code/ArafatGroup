@@ -82,10 +82,25 @@ See `.env.example` for the full list. Important values:
 - `DATABASE_URL` — runtime PostgreSQL connection. Use the Supabase Session Pooler on port 5432.
 - `MIGRATION_URL` — migration-only PostgreSQL connection.
 - `TEST_DATABASE_URL` — disposable database for integration tests only.
-- `JWT_SECRET` — at least 32 characters.
-- `ADMIN_EMAIL` and `ADMIN_PASSWORD` — admin login credentials.
+- `JWT_SECRET` — at least 32 characters (kept for configuration compatibility).
+- `ADMIN_EMAIL` and one of `ADMIN_PASSWORD` or `ADMIN_PASSWORD_HASH` (bcrypt) — admin login credentials. The hash takes priority when set.
+- `ADMIN_SESSION_TTL_HOURS` and `CUSTOMER_SESSION_TTL_HOURS` — optional session lifetimes (defaults 8 and 720 hours).
 - `WEB_ORIGIN` — allowed frontend origin for CORS.
 - Cloudinary server variables — never expose these in frontend code.
+
+## Commerce foundation
+
+Authentication uses httpOnly cookies and database-backed, revocable sessions. Mutating requests must send the `X-CSRF-Token` header from `GET /api/v1/auth/csrf`.
+
+In production, cookies are host-only, `HttpOnly`, `Secure` and `SameSite=Lax`. The storefront calls the API through the same origin with the `/api/:path*` rewrite in `vercel.json`, which forwards to the Railway API. Set `VITE_API_BASE_URL=/api/v1` (or leave it unset) for the Vercel build.
+
+- Customer auth: `GET /api/v1/auth/csrf`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
+- Admin auth: `POST /api/v1/admin/auth/login`, `GET /api/v1/admin/auth/me`, `POST /api/v1/admin/auth/logout`.
+- Cart: `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/:itemId`, `DELETE /api/v1/cart/items/:itemId`, `DELETE /api/v1/cart`.
+- Checkout: `POST /api/v1/orders` with an `Idempotency-Key` header. Orders start UNPAID; payment is not enabled yet.
+- Admin orders: `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/:id`, `PATCH /api/v1/admin/orders/:id/status`.
+
+The `20261225000000_commerce_foundation` migration must be applied to a database before these routes can store data. Do not run it against production without approval.
 
 ## Testing
 

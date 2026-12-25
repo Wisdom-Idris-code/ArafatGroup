@@ -56,6 +56,28 @@ enum SkuOwnerType {
   VARIANT
 }
 
+enum CustomerStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
 // One row per SKU ever allocated across products and variants.
 // Rows are only inserted. A trigger in the initial migration rejects UPDATE,
 // DELETE and TRUNCATE so SKU reservations stay permanent. Composite foreign keys
@@ -166,6 +188,7 @@ model Product {
   attributes        ProductAttribute[]
   collections       ProductCollection[]
   movements         InventoryMovement[]
+  cartItems         CartItem[]
 
   @@unique([id, type])
   @@index([categoryId, status])
@@ -197,6 +220,7 @@ model ProductVariant {
   images            ProductImage[]
   optionValues      VariantOptionValue[]
   movements         InventoryMovement[]
+  cartItems         CartItem[]
 
   @@unique([id, productId])
   @@unique([id, productType])
@@ -314,4 +338,154 @@ model InventoryMovement {
   @@index([variantId, createdAt])
   @@index([correctsMovementId])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Accounts, sessions, cart and orders (Phase 2-7 of the commerce foundation).
+// ---------------------------------------------------------------------------
+
+// One row per administrator session. The raw token is only sent in an
+// httpOnly cookie. Only its SHA-256 hash is stored, so a database leak does
+// not expose usable tokens.
+model AdminSession {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+model Customer {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  passwordHash String
+  firstName    String?
+  lastName     String?
+  phone        String?
+  status       CustomerStatus    @default(ACTIVE)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  sessions     CustomerSession[]
+  cart         Cart?
+  orders       Order[]
+
+  @@index([status])
+}
+
+// Opaque customer session token, stored hashed. Supports revocation on logout.
+model CustomerSession {
+  id         String    @id @default(cuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+
+  @@index([customerId])
+  @@index([expiresAt])
+}
+
+// One cart per owner: a customer account or a guest token (hashed).
+// Guest carts are created lazily on the first add-to-cart action.
+model Cart {
+  id             String     @id @default(cuid())
+  customerId     String?    @unique
+  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  guestTokenHash String?    @unique
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  items          CartItem[]
+
+  @@index([updatedAt])
+}
+
+// The partial unique indexes in the migration enforce one line per
+// cart + product (+ variant), including the NULL variant case.
+model CartItem {
+  id        String          @id @default(cuid())
+  cartId    String
+  cart      Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity  Int             @default(1)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([cartId])
+  @@index([productId])
+  @@index([variantId])
+}
+
+// Orders store snapshots of names, SKUs, prices and addresses so later
+// catalogue edits never change a placed order.
+model Order {
+  id              String               @id @default(cuid())
+  orderNumber     String               @unique
+  customerId      String?
+  customer        Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  contactEmail    String
+  contactPhone    String?
+  shippingAddress Json
+  billingAddress  Json?
+  status          OrderStatus          @default(PENDING)
+  paymentStatus   PaymentStatus        @default(UNPAID)
+  currency        String               @default("USD")
+  subtotalCents   Int
+  shippingCents   Int                  @default(0)
+  totalCents      Int
+  idempotencyKey  String?              @unique
+  notes           String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  cancelledAt     DateTime?
+  items           OrderItem[]
+  statusHistory   OrderStatusHistory[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  variantId      String?
+  productSlug    String
+  productName    String
+  variantName    String?
+  sku            String
+  imagePublicId  String?
+  stockDeducted  Boolean @default(false)
+  unitPriceCents Int
+  quantity       Int
+  lineTotalCents Int
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Auditable record of every order status change.
+model OrderStatusHistory {
+  id                String         @id @default(cuid())
+  orderId           String
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus        OrderStatus?
+  toStatus          OrderStatus
+  fromPaymentStatus PaymentStatus?
+  toPaymentStatus   PaymentStatus?
+  note              String?
+  createdBy         String?
+  createdAt         DateTime       @default(now())
+
+  @@index([orderId, createdAt])
 }

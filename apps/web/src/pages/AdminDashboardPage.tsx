@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
-import { clearAdminToken, getAdminToken } from '../lib/auth';
+import { getAdminToken, signOutAdmin } from '../lib/auth';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
@@ -64,10 +64,7 @@ export default function AdminDashboardPage() {
         <h1 className="type-display text-3xl">Admin dashboard</h1>
         <button
           type="button"
-          onClick={() => {
-            clearAdminToken();
-            navigate('/admin/login');
-          }}
+          onClick={() => { void signOutAdmin().finally(() => navigate('/admin/login')); }}
           className="rounded border border-sand px-4 py-2"
         >
           Sign out
@@ -215,6 +212,7 @@ export default function AdminDashboardPage() {
           <h2 className="mb-4 text-lg font-medium">Management</h2>
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={() => navigate('/admin/products')} className="rounded bg-charcoal px-4 py-2 text-warm-white">Products</button>
+            <button type="button" onClick={() => navigate('/admin/orders')} className="rounded border border-sand px-4 py-2">Orders</button>
             <button type="button" onClick={() => navigate('/admin/categories')} className="rounded border border-sand px-4 py-2">Categories</button>
             <button type="button" onClick={() => navigate('/admin/collections')} className="rounded border border-sand px-4 py-2">Collections</button>
             <button type="button" onClick={() => navigate('/admin/attributes')} className="rounded border border-sand px-4 py-2">Attributes</button>

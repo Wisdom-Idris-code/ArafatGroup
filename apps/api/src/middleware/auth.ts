@@ -1,104 +1,99 @@
-import type { NextFunction, Request, Response } from 'express';
-import crypto from 'node:crypto';
-import { env } from '../config/env.js';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { COOKIE_NAMES, getCookie } from '../lib/cookies.js';
 import { ForbiddenError, UnauthorizedError } from '../lib/errors.js';
 
-function base64UrlEncode(value: string): string {
-  return Buffer.from(value).toString('base64url');
-}
+export type AdminPrincipal = {
+  email: string;
+  sessionId: string;
+};
 
-function base64UrlDecode(value: string): string {
-  return Buffer.from(value, 'base64url').toString('utf8');
-}
+export type CustomerPrincipal = {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+};
 
-function signToken(payload: Record<string, unknown>): string {
-  if (!env.JWT_SECRET) {
-    throw new Error('JWT_SECRET is not configured.');
-  }
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = base64UrlEncode(JSON.stringify(payload));
-  const secret = env.JWT_SECRET as string;
-  const signature = crypto
-    .createHmac('sha256', secret)
-    .update(`${header}.${body}`)
-    .digest('base64url');
-  return `${header}.${body}.${signature}`;
-}
+export type AdminSessionVerifier = {
+  verifySession(token: string): Promise<AdminPrincipal | null>;
+};
 
-function verifyToken(token: string): Record<string, unknown> {
-  if (!env.JWT_SECRET) {
-    throw new Error('JWT_SECRET is not configured.');
-  }
-  const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('Invalid token.');
-  const headerPart = parts[0] as string;
-  const bodyPart = parts[1] as string;
-  const signaturePart = parts[2] as string;
+export type CustomerSessionVerifier = {
+  verifySession(token: string): Promise<CustomerPrincipal | null>;
+};
 
-  let header: { alg?: unknown; typ?: unknown };
-  let payload: Record<string, unknown>;
-  try {
-    header = JSON.parse(base64UrlDecode(headerPart)) as { alg?: unknown; typ?: unknown };
-    payload = JSON.parse(base64UrlDecode(bodyPart)) as Record<string, unknown>;
-  } catch {
-    throw new Error('Malformed token.');
-  }
-
-  if (header.alg !== 'HS256') {
-    throw new Error('Unsupported algorithm.');
-  }
-  if (typeof payload.exp !== 'number') {
-    throw new Error('Missing expiry.');
-  }
-  if (payload.exp < Math.floor(Date.now() / 1000)) {
-    throw new Error('Token expired.');
-  }
-
-  const secret = env.JWT_SECRET as string;
-  const expected = crypto
-    .createHmac('sha256', secret)
-    .update(`${headerPart}.${bodyPart}`)
-    .digest('base64url');
-
-  let signatureBuffer: Buffer;
-  let expectedBuffer: Buffer;
-  try {
-    signatureBuffer = Buffer.from(signaturePart, 'base64url');
-    expectedBuffer = Buffer.from(expected, 'base64url');
-  } catch {
-    throw new Error('Malformed signature.');
-  }
-  if (signatureBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(signatureBuffer, expectedBuffer)) {
-    throw new Error('Invalid signature.');
-  }
-
-  return payload;
-}
-
-export function issueAdminToken(email: string): string {
-  const now = Math.floor(Date.now() / 1000);
-  return signToken({ sub: email, role: 'admin', iat: now, exp: now + 8 * 60 * 60 });
-}
-
-export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
-  if (!env.JWT_SECRET) {
-    next(new Error('JWT_SECRET is not configured.'));
-    return;
-  }
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    next(new UnauthorizedError('Missing bearer token.'));
-    return;
-  }
-  try {
-    const payload = verifyToken(header.slice(7));
-    if (payload.role !== 'admin') {
-      next(new ForbiddenError('Admin role required.'));
-      return;
+/**
+ * Admin authentication middleware. Reads the httpOnly admin session cookie,
+ * verifies the hashed session record, and rejects missing, expired or revoked
+ * sessions. Customer sessions are never accepted here.
+ */
+export function createRequireAdmin(service: AdminSessionVerifier): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = getCookie(req, COOKIE_NAMES.adminSession);
+      if (!token) {
+        throw new UnauthorizedError('Admin session required.');
+      }
+      const principal = await service.verifySession(token);
+      if (!principal) {
+        throw new UnauthorizedError('Invalid or expired admin session.');
+      }
+      res.locals.admin = principal;
+      next();
+    } catch (error) {
+      next(error);
     }
-    (req as Request & { admin?: unknown }).admin = payload;
-    next();
-  } catch {
-    next(new UnauthorizedError('Invalid or expired token.'));
-  }
+  };
+}
+
+/** Customer authentication middleware. Admin sessions are never accepted here. */
+export function createRequireCustomer(service: CustomerSessionVerifier): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = getCookie(req, COOKIE_NAMES.customerSession);
+      if (!token) {
+        throw new UnauthorizedError('Customer session required.');
+      }
+      const principal = await service.verifySession(token);
+      if (!principal) {
+        throw new UnauthorizedError('Invalid or expired customer session.');
+      }
+      res.locals.customer = principal;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+/**
+ * Optional customer authentication for cart and checkout. A missing or invalid
+ * customer cookie is treated as a guest request, never as an error.
+ */
+export function createOptionalCustomer(service: CustomerSessionVerifier): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = getCookie(req, COOKIE_NAMES.customerSession);
+      if (token) {
+        const principal = await service.verifySession(token);
+        if (principal) {
+          res.locals.customer = principal;
+        }
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+/** Reads the principal set by the middleware above. */
+export function getAdminPrincipal(res: Response): AdminPrincipal {
+  const principal = res.locals.admin as AdminPrincipal | undefined;
+  if (!principal) throw new ForbiddenError('Admin session required.');
+  return principal;
+}
+
+export function getCustomerPrincipal(res: Response): CustomerPrincipal | undefined {
+  return res.locals.customer as CustomerPrincipal | undefined;
 }

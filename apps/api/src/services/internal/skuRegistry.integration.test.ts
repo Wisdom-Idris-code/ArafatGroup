@@ -42,7 +42,9 @@ test(
         (error: unknown) => error instanceof RollbackTransaction,
       );
     } finally {
-      await client.$disconnect();
+      // Do not disconnect the shared client returned by getPrismaClient();
+      // disconnecting it would leave the cached singleton unusable for any
+      // later use in the same process. The process exits after the suite.
     }
   },
 );
