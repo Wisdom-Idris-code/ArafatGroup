@@ -46,5 +46,7 @@ coverage/
 
 # Agent instructions and development documentation
 Project_Brain.md
-docs/
+# Keep the deployment guide tracked; other local docs stay ignored.
+docs/*
+!docs/deployment.md
 .freebuff/

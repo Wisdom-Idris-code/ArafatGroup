@@ -31,6 +31,10 @@ function createLimiter(policy: RateLimitPolicy, options: Partial<Options> = {}):
     max: policy.max,
     standardHeaders: true,
     legacyHeaders: false,
+    // Express `trust proxy` stays false and the verified client IP is set on
+    // req.ip by proxyAuth after the shared-secret check. The limiter still
+    // keys on req.ip; only the check that assumes trust proxy is set is off.
+    validate: { xForwardedForHeader: false },
     handler: (_req, res) => {
       res.status(429).json({
         error: {

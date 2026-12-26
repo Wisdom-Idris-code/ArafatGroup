@@ -11,6 +11,7 @@ process.env.ADMIN_EMAIL = 'admin@example.com';
 delete process.env.ADMIN_PASSWORD;
 process.env.ADMIN_PASSWORD_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEe.5Yq6m8G6rYl1YqLQ2YhU2YhU2YhU2Yh';
 process.env.WEB_ORIGIN = 'https://frontend.example';
+process.env.PROXY_SHARED_SECRET = 'a-production-proxy-secret-that-is-long-enough';
 
 test('production session cookies are host-only, Secure, SameSite=Lax and HttpOnly; CSRF cookie is readable', async () => {
   const { sessionCookieOptions, csrfCookieOptions, setSessionCookie, clearSessionCookie } =

@@ -86,6 +86,7 @@ See `.env.example` for the full list. Important values:
 - `ADMIN_EMAIL` and one of `ADMIN_PASSWORD` or `ADMIN_PASSWORD_HASH` (bcrypt) — admin login credentials. The hash takes priority when set.
 - `ADMIN_SESSION_TTL_HOURS` and `CUSTOMER_SESSION_TTL_HOURS` — optional session lifetimes (defaults 8 and 720 hours).
 - `WEB_ORIGIN` — allowed frontend origin for CORS.
+- `PROXY_SHARED_SECRET` — shared secret injected by Vercel on proxied `/api` requests and verified by the API. Required when `NODE_ENV` is not `test`. Keep it server-side only; never put it in a `VITE_` variable.
 - Cloudinary server variables — never expose these in frontend code.
 
 ## Commerce foundation

@@ -1,12 +1,27 @@
 {
-  "rewrites": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
     {
-      "source": "/api/:path*",
-      "destination": "https://arafatapi-production.up.railway.app/api/:path*"
+      "src": "/api/(.*)",
+      "dest": "https://arafatapi-production.up.railway.app/api/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": {
+            "key": "x-vercel-proxy-secret"
+          },
+          "args": "$PROXY_SHARED_SECRET",
+          "env": ["PROXY_SHARED_SECRET"]
+        }
+      ]
     },
     {
-      "source": "/((?!assets/|favicon\\.ico).*)",
-      "destination": "/index.html"
+      "handle": "filesystem"
+    },
+    {
+      "src": "/((?!assets/|favicon\\.ico).*)",
+      "dest": "/index.html"
     }
   ]
 }

@@ -89,7 +89,11 @@ async function startForwardProxy(
         port: target.port,
         path: req.url,
         method: req.method,
-        headers: { ...req.headers, host: target.host },
+        headers: {
+          ...req.headers,
+          host: target.host,
+          'x-vercel-proxy-secret': process.env.PROXY_SHARED_SECRET ?? '',
+        },
       },
       (upstreamRes) => {
         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);

@@ -25,6 +25,9 @@ export const envSchema = z
     ADMIN_PASSWORD_HASH: z.string().min(20).optional(),
     ADMIN_SESSION_TTL_HOURS: z.coerce.number().positive().default(8),
     CUSTOMER_SESSION_TTL_HOURS: z.coerce.number().positive().default(720),
+    // Shared secret injected by Vercel on proxied requests and verified by the
+    // API. Server-side only; never exposed to the browser or VITE_ variables.
+    PROXY_SHARED_SECRET: z.string().min(16).optional(),
     CLOUDINARY_URL: optionalSecret,
     CLOUDINARY_CLOUD_NAME: optionalSecret,
     CLOUDINARY_API_KEY: optionalSecret,
@@ -50,7 +53,50 @@ export const envSchema = z
       });
     }
 
+    // Proxy authentication must not be switched off by an unexpected process
+    // mode. An unset NODE_ENV defaults to development, which is caught here.
+    if (!data.PROXY_SHARED_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PROXY_SHARED_SECRET'],
+        message: 'Required when NODE_ENV is not test.',
+      });
+    }
+
     if (data.NODE_ENV === 'production') {
+      // WEB_ORIGIN must be a proper HTTPS origin in production. Use URL parsing
+      // instead of substring checks so malformed values, paths, queries and
+      // fragments are rejected.
+      let originValid = false;
+      if (data.WEB_ORIGIN) {
+        try {
+          const url = new URL(data.WEB_ORIGIN);
+          const host = url.hostname.toLowerCase();
+          const isHttps = url.protocol === 'https:';
+          const hasNoExtraParts = url.pathname === '/' && url.search === '' && url.hash === '';
+          const isLoopbackOrUnspecified =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            /^127\./.test(host) ||
+            host === '::1' ||
+            host === '[::1]' ||
+            host === '0.0.0.0' ||
+            host === '::' ||
+            host === '[::]' ||
+            host.includes('*');
+          originValid = isHttps && hasNoExtraParts && !isLoopbackOrUnspecified && host.length > 0;
+        } catch {
+          originValid = false;
+        }
+      }
+      if (!originValid) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['WEB_ORIGIN'],
+          message: 'WEB_ORIGIN must be a valid HTTPS origin without a path, query, or fragment.',
+        });
+      }
+
       if (!data.JWT_SECRET) {
         ctx.addIssue({
           code: 'custom',

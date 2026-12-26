@@ -719,6 +719,8 @@ Dates are approximate and grouped on 2026-12-25; the underlying work may have sp
 | 2026-12-25 | Express trust proxy set to 1 in production so req.ip reflects the real client behind one Vercel hop; rate limiters key on req.ip. | Correct client IP and rate limiting behind the proxy. | apps/api/src/app.ts | Reconstructed |
 | 2026-12-25 | Environment validation (Zod) requires DATABASE_URL, JWT_SECRET, ADMIN_EMAIL and ADMIN_PASSWORD or ADMIN_PASSWORD_HASH in production; WEB_ORIGIN defaults to localhost and must be set to the Vercel origin. | Fail fast on missing production configuration. | apps/api/src/config/env.ts, apps/api/src/config/envSchema.ts | Reconstructed |
 | 2026-12-25 | Phase 11 final stabilization review: test reliability fix (connection pool size 2 in test mode, serial test concurrency, removed in-test $disconnect); security/config review; git review; production readiness checklist. Full API suite 286/286 passed. | Stabilize and verify production readiness before deployment. | apps/api/src/lib/prisma.ts, apps/api/src/services/internal/skuRegistry.integration.test.ts, apps/api/package.json, Project_Brain.md | Reconstructed |
+| 2026-12-25 | Phase 11 Stage A: HTTP cache policy. Default `Cache-Control: no-store` and `Pragma: no-cache` on all API responses via `noStoreMiddleware`; public catalogue GETs (products, categories, collections) may use `public, max-age=60, stale-while-revalidate=30` only on 2xx; errors and non-GET stay no-store. Production `WEB_ORIGIN` validation rejects localhost/default/wildcard. `trust proxy=1` retained with documented single-hop limitation. | Prevent caching of sensitive/personalized responses and close the CORS default-origin gap before production. | apps/api/src/middleware/cacheControl.ts, apps/api/src/app.ts, apps/api/src/config/envSchema.ts, apps/api/src/middleware/cacheControl.test.ts | Reconstructed |
+| 2026-12-26 | Phase 11 proxy authentication hardening (supersedes the `trust proxy=1` entries above, kept as history): `trust proxy=false` everywhere. `createProxyAuth()` verifies the timing-safe `x-vercel-proxy-secret` header injected by the Vercel transform before any route, CSRF or rate limiter, so direct Railway requests are rejected. Only after verification it extracts the client IP from `x-real-ip`, then the leftmost `x-forwarded-for` entry, and overrides `req.ip` with `Object.defineProperty` so express-rate-limit keys on the verified IP. `PROXY_SHARED_SECRET` is required whenever `NODE_ENV` is not `test`; the middleware fails closed if it is missing. The limiter disables only the `xForwardedForHeader` validation because `trust proxy` is intentionally false. | Close the ingress/trust-proxy finding without trusting arbitrary `X-Forwarded-For` or a fixed Vercel IP. | apps/api/src/middleware/proxyAuth.ts, apps/api/src/app.ts, apps/api/src/config/envSchema.ts, apps/api/src/middleware/rateLimit.ts, vercel.json | Pending approval |
 
 ---
 
@@ -760,6 +762,18 @@ Fix: pool size 2 in test mode; `--test-concurrency=1` in the test script; remove
 - Option C (shared custom domain) remains the long-term target; Option B is the interim bridge.
 - All changes remain uncommitted; deployment from Git is blocked until review and commit.
 - Production `WEB_ORIGIN`, `VITE_API_BASE_URL=/api/v1` and admin credentials need live dashboard verification.
+
+## Phase 11 proxy authentication hardening — current state (2026-12-26)
+
+The statements above that describe `trust proxy=1` are kept as history. The current implementation uses:
+
+- `app.set('trust proxy', false)` in `apps/api/src/app.ts`. Express never trusts a proxy hop by itself.
+- `apps/api/src/middleware/proxyAuth.ts` verifies the `x-vercel-proxy-secret` header (injected by the `vercel.json` `routes` transform) with a timing-safe compare before any route, CSRF check or rate limiter. A request without the secret is rejected with 401, including direct Railway requests and `/api/v1/health`.
+- After successful verification, the original visitor IP is read from `x-real-ip`, then the leftmost entry of `x-forwarded-for`, validated with `node:net isIP`, and written to `req.ip` with `Object.defineProperty`. express-rate-limit then keys on that verified IP.
+- `PROXY_SHARED_SECRET` is required by env validation in every mode except `test`. The middleware fails closed if the secret is missing.
+- `x-vercel-forwarded-for` is not trusted because Vercel does not document that it overwrites a client-supplied value.
+
+The earlier `trust proxy=1` notes remain for history and are superseded by this section.
 
 ---
 

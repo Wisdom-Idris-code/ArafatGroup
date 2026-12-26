@@ -67,8 +67,15 @@ async function listen(app: Express): Promise<{ baseUrl: string; close: () => Pro
   };
 }
 
+// Mirrors the Vercel proxy transform by attaching the shared secret header.
+async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('x-vercel-proxy-secret', process.env.PROXY_SHARED_SECRET ?? '');
+  return fetch(input, { ...init, headers });
+}
+
 async function fetchCsrf(baseUrl: string, jar: CookieJar): Promise<string> {
-  const response = await fetch(`${baseUrl}/api/v1/auth/csrf`, {
+  const response = await apiFetch(`${baseUrl}/api/v1/auth/csrf`, {
     headers: jar.header() ? { Cookie: jar.header() } : {},
   });
   assert.equal(response.status, 200);
@@ -101,20 +108,20 @@ test(
 
     try {
       // Health check.
-      const health = await fetch(`${baseUrl}/api/v1/health`);
+      const health = await apiFetch(`${baseUrl}/api/v1/health`);
       assert.equal(health.status, 200);
 
       // Exact-origin CORS with credentials.
       const allowedOrigin = env.WEB_ORIGIN;
       assert.ok(allowedOrigin.length > 0);
-      const allowed = await fetch(`${baseUrl}/api/v1/health`, {
+      const allowed = await apiFetch(`${baseUrl}/api/v1/health`, {
         headers: { Origin: allowedOrigin },
       });
       assert.equal(allowed.headers.get('access-control-allow-origin'), allowedOrigin);
       assert.equal(allowed.headers.get('access-control-allow-credentials'), 'true');
       assert.match(allowed.headers.get('vary') ?? '', /Origin/i);
 
-      const disallowed = await fetch(`${baseUrl}/api/v1/health`, {
+      const disallowed = await apiFetch(`${baseUrl}/api/v1/health`, {
         headers: { Origin: 'https://evil.example' },
       });
       // The cors package always sends the configured origin, never the caller's
@@ -124,7 +131,7 @@ test(
       assert.notEqual(disallowed.headers.get('access-control-allow-origin'), '*');
       assert.equal(disallowed.headers.get('access-control-allow-origin'), allowedOrigin);
 
-      const preflight = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      const preflight = await apiFetch(`${baseUrl}/api/v1/auth/register`, {
         method: 'OPTIONS',
         headers: {
           Origin: allowedOrigin,
@@ -137,7 +144,7 @@ test(
       assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
       assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /x-csrf-token/i);
 
-      const evilPreflight = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      const evilPreflight = await apiFetch(`${baseUrl}/api/v1/auth/register`, {
         method: 'OPTIONS',
         headers: {
           Origin: 'https://evil.example',
@@ -155,7 +162,7 @@ test(
       // CSRF issuance and validation.
       const customerJar = new CookieJar();
       const csrfToken = await fetchCsrf(baseUrl, customerJar);
-      const csrfResponse = await fetch(`${baseUrl}/api/v1/auth/csrf`);
+      const csrfResponse = await apiFetch(`${baseUrl}/api/v1/auth/csrf`);
       const csrfCookieRaw = cookiesFrom(csrfResponse).find((value) => value.startsWith('arafat_csrf='));
       assert.ok(csrfCookieRaw);
       assert.match(csrfCookieRaw, /SameSite=Lax/i);
@@ -166,13 +173,13 @@ test(
       assert.equal(csrfResponseBody.csrfToken, csrfCookieRaw.split(';')[0]!.slice('arafat_csrf='.length));
 
       const registerBody = JSON.stringify({ email, password: 'correct-horse-battery' });
-      const noCsrf = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      const noCsrf = await apiFetch(`${baseUrl}/api/v1/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: customerJar.header() },
         body: registerBody,
       });
       assert.equal(noCsrf.status, 403);
-      const wrongCsrf = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      const wrongCsrf = await apiFetch(`${baseUrl}/api/v1/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -183,7 +190,7 @@ test(
       });
       assert.equal(wrongCsrf.status, 403);
 
-      const registered = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      const registered = await apiFetch(`${baseUrl}/api/v1/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -210,7 +217,7 @@ test(
       assert.doesNotMatch(sessionCookieRaw, /Secure/i);
       assert.ok(customerJar.get('arafat_customer_session'));
 
-      const me = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      const me = await apiFetch(`${baseUrl}/api/v1/auth/me`, {
         headers: { Cookie: customerJar.header() },
       });
       assert.equal(me.status, 200);
@@ -218,11 +225,11 @@ test(
 
       // Sessions are separated: a customer session cannot use admin routes and
       // an admin cookie cannot use customer-only routes.
-      const adminOrders = await fetch(`${baseUrl}/api/v1/admin/orders`, {
+      const adminOrders = await apiFetch(`${baseUrl}/api/v1/admin/orders`, {
         headers: { Cookie: customerJar.header() },
       });
       assert.equal(adminOrders.status, 401);
-      const adminCookieOnly = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      const adminCookieOnly = await apiFetch(`${baseUrl}/api/v1/auth/me`, {
         headers: { Cookie: 'arafat_admin_session=not-a-customer-session' },
       });
       assert.equal(adminCookieOnly.status, 401);
@@ -256,7 +263,7 @@ test(
       // Guest cart uses an httpOnly guest cookie and persists across requests.
       const guestJar = new CookieJar();
       const guestCsrf = await fetchCsrf(baseUrl, guestJar);
-      const emptyCart = await fetch(`${baseUrl}/api/v1/cart`, {
+      const emptyCart = await apiFetch(`${baseUrl}/api/v1/cart`, {
         headers: { Cookie: guestJar.header() },
       });
       assert.equal(emptyCart.status, 200);
@@ -266,7 +273,7 @@ test(
       assert.match(guestCookieRaw, /HttpOnly/i);
       assert.match(guestCookieRaw, /SameSite=Lax/i);
 
-      const added = await fetch(`${baseUrl}/api/v1/cart/items`, {
+      const added = await apiFetch(`${baseUrl}/api/v1/cart/items`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -280,7 +287,7 @@ test(
       assert.equal(addedCart.itemCount, 1);
       const itemId = addedCart.items[0]!.id;
 
-      const persisted = await fetch(`${baseUrl}/api/v1/cart`, {
+      const persisted = await apiFetch(`${baseUrl}/api/v1/cart`, {
         headers: { Cookie: guestJar.header() },
       });
       assert.equal(((await persisted.json()) as { itemCount: number }).itemCount, 1);
@@ -288,12 +295,12 @@ test(
       // Another guest cannot mutate this guest's cart line.
       const otherJar = new CookieJar();
       const otherCsrf = await fetchCsrf(baseUrl, otherJar);
-      const otherCart = await fetch(`${baseUrl}/api/v1/cart`, {
+      const otherCart = await apiFetch(`${baseUrl}/api/v1/cart`, {
         headers: { Cookie: otherJar.header() },
       });
       otherJar.capture(otherCart);
       assert.ok(otherJar.get('arafat_guest'));
-      const foreignPatch = await fetch(`${baseUrl}/api/v1/cart/items/${itemId}`, {
+      const foreignPatch = await apiFetch(`${baseUrl}/api/v1/cart/items/${itemId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -306,7 +313,7 @@ test(
       otherGuestToken = otherJar.get('arafat_guest');
 
       // Login with the guest cookie merges the guest cart into the customer account.
-      const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      const login = await apiFetch(`${baseUrl}/api/v1/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -318,7 +325,7 @@ test(
       assert.equal(login.status, 200);
       guestJar.capture(login);
       assert.equal(guestJar.get('arafat_guest'), null);
-      const mergedCart = await fetch(`${baseUrl}/api/v1/cart`, {
+      const mergedCart = await apiFetch(`${baseUrl}/api/v1/cart`, {
         headers: { Cookie: guestJar.header() },
       });
       assert.equal(((await mergedCart.json()) as { itemCount: number }).itemCount, 1);
@@ -326,14 +333,14 @@ test(
       // Logout revokes the server session and clears the cookie.
       const activeToken = guestJar.get('arafat_customer_session');
       assert.ok(activeToken);
-      const logout = await fetch(`${baseUrl}/api/v1/auth/logout`, {
+      const logout = await apiFetch(`${baseUrl}/api/v1/auth/logout`, {
         method: 'POST',
         headers: { Cookie: guestJar.header(), 'X-CSRF-Token': guestCsrf },
       });
       assert.equal(logout.status, 204);
       guestJar.capture(logout);
       assert.equal(guestJar.get('arafat_customer_session'), null);
-      const meAfterLogout = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      const meAfterLogout = await apiFetch(`${baseUrl}/api/v1/auth/me`, {
         headers: { Cookie: `arafat_customer_session=${activeToken}` },
       });
       assert.equal(meAfterLogout.status, 401);
@@ -389,14 +396,14 @@ test(
     let sessionHash: string | undefined;
 
     try {
-      const noCsrf = await fetch(`${baseUrl}/api/v1/admin/auth/login`, {
+      const noCsrf = await apiFetch(`${baseUrl}/api/v1/admin/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: csrfCookie },
         body: JSON.stringify({ email: 'admin-http@example.com', password: 'strong-admin-password' }),
       });
       assert.equal(noCsrf.status, 403);
 
-      const login = await fetch(`${baseUrl}/api/v1/admin/auth/login`, {
+      const login = await apiFetch(`${baseUrl}/api/v1/admin/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -425,7 +432,7 @@ test(
       assert.ok(row);
       assert.equal(row.revokedAt, null);
 
-      const whoami = await fetch(`${baseUrl}/api/v1/admin/whoami`, {
+      const whoami = await apiFetch(`${baseUrl}/api/v1/admin/whoami`, {
         headers: { Cookie: `arafat_admin_session=${token}` },
       });
       assert.equal(whoami.status, 200);
@@ -435,18 +442,18 @@ test(
       );
 
       // A customer cookie cannot access admin routes.
-      const withCustomerCookie = await fetch(`${baseUrl}/api/v1/admin/whoami`, {
+      const withCustomerCookie = await apiFetch(`${baseUrl}/api/v1/admin/whoami`, {
         headers: { Cookie: 'arafat_customer_session=not-admin' },
       });
       assert.equal(withCustomerCookie.status, 401);
 
-      const logoutNoCsrf = await fetch(`${baseUrl}/api/v1/admin/auth/logout`, {
+      const logoutNoCsrf = await apiFetch(`${baseUrl}/api/v1/admin/auth/logout`, {
         method: 'POST',
         headers: { Cookie: `arafat_admin_session=${token}; ${csrfCookie}` },
       });
       assert.equal(logoutNoCsrf.status, 403);
 
-      const logout = await fetch(`${baseUrl}/api/v1/admin/auth/logout`, {
+      const logout = await apiFetch(`${baseUrl}/api/v1/admin/auth/logout`, {
         method: 'POST',
         headers: {
           Cookie: `arafat_admin_session=${token}; ${csrfCookie}`,
@@ -459,7 +466,7 @@ test(
           (value) => value.startsWith('arafat_admin_session=;') || /arafat_admin_session=.*1970/i.test(value),
         ),
       );
-      const afterLogout = await fetch(`${baseUrl}/api/v1/admin/whoami`, {
+      const afterLogout = await apiFetch(`${baseUrl}/api/v1/admin/whoami`, {
         headers: { Cookie: `arafat_admin_session=${token}` },
       });
       assert.equal(afterLogout.status, 401);
